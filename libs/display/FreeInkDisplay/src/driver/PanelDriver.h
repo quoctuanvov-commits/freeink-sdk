@@ -334,6 +334,9 @@ class PanelDriver {
     (void)enabled;
     (void)data;
   }
+  // Toggle runtime 180-degree panel mount inversion (orthogonal to renderer orientation).
+  virtual void setFlipped180(bool flipped) { (void)flipped; }
+  virtual bool isFlipped180() const { return false; }
 };
 
 }  // namespace freeink

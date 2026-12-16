@@ -450,6 +450,7 @@ uint8_t InputManager::getDigitalState() const {
 #endif
 
   if (BoardConfig::ACTIVE.inputStyle != BoardConfig::InputStyle::DigitalConfirmBackHold &&
+      BoardConfig::ACTIVE.inputStyle != BoardConfig::InputStyle::DigitalConfirmDoubleBack &&
       BoardConfig::ACTIVE.inputStyle != BoardConfig::InputStyle::DigitalConfirmPowerHold) {
     if (isDigitalPressed(BoardConfig::ACTIVE.input.back)) state |= (1 << BTN_BACK);
     if (isDigitalPressed(BoardConfig::ACTIVE.input.confirm)) state |= (1 << BTN_CONFIRM);
@@ -522,6 +523,73 @@ void InputManager::updateConfirmBackHold(const unsigned long currentTime) {
       buttonPressFinish = currentTime;
     }
     confirmBackLongPressActive = false;
+  }
+
+  applyStateChange(nextState, currentTime);
+
+  if (emitConfirmClick) {
+    pressedEvents |= (1 << BTN_CONFIRM);
+    releasedEvents |= (1 << BTN_CONFIRM);
+  }
+}
+
+void InputManager::updateConfirmDoubleBack(const unsigned long currentTime) {
+  static constexpr unsigned long CONFIRM_DEBOUNCE_MS = 15;
+  static constexpr unsigned long DOUBLE_PRESS_WINDOW_MS = 320;
+  static constexpr unsigned long LONG_HOLD_MS = 450;
+
+  const bool rawPressed = isDigitalPressed(BoardConfig::ACTIVE.input.confirm);
+  if (rawPressed != confirmDoubleRawPressed) {
+    confirmDoubleRawPressed = rawPressed;
+    confirmDoubleRawChangedAt = currentTime;
+  }
+  if ((currentTime - confirmDoubleRawChangedAt) >= CONFIRM_DEBOUNCE_MS) {
+    confirmDoubleDebounced = confirmDoubleRawPressed;
+  }
+
+  const bool pressed = confirmDoubleDebounced;
+  const uint8_t nonSharedState = getDigitalState();
+  uint8_t nextState = nonSharedState;
+  bool emitConfirmClick = false;
+
+  if (pressed && !confirmBackPhysicalPressed) {
+    confirmBackPhysicalPressed = true;
+    confirmBackLongPressActive = false;
+    confirmBackPressStart = currentTime;
+    if (confirmDoublePending) {
+      confirmDoublePending = false;
+      confirmDoubleBackLatched = true;
+    }
+  }
+
+  if (pressed && !confirmDoubleBackLatched && (currentTime - confirmBackPressStart) >= LONG_HOLD_MS) {
+    confirmBackLongPressActive = true;
+    nextState |= (1 << BTN_CONFIRM);
+  }
+
+  if (pressed && confirmDoubleBackLatched) {
+    nextState |= (1 << BTN_BACK);
+  }
+
+  if (!pressed && confirmBackPhysicalPressed) {
+    confirmBackPhysicalPressed = false;
+    if (confirmDoubleBackLatched) {
+      confirmDoubleBackLatched = false;
+      buttonPressStart = confirmBackPressStart;
+      buttonPressFinish = currentTime;
+    } else if (confirmBackLongPressActive) {
+      confirmBackLongPressActive = false;
+    } else {
+      confirmDoublePending = true;
+      confirmDoubleReleasedAt = currentTime;
+    }
+  }
+
+  if (confirmDoublePending && !pressed && (currentTime - confirmDoubleReleasedAt) >= DOUBLE_PRESS_WINDOW_MS) {
+    confirmDoublePending = false;
+    emitConfirmClick = true;
+    buttonPressStart = confirmBackPressStart;
+    buttonPressFinish = confirmDoubleReleasedAt;
   }
 
   applyStateChange(nextState, currentTime);
@@ -658,6 +726,10 @@ void InputManager::update() {
 
   if (BoardConfig::ACTIVE.inputStyle == BoardConfig::InputStyle::DigitalConfirmBackHold) {
     updateConfirmBackHold(currentTime);
+    return;
+  }
+  if (BoardConfig::ACTIVE.inputStyle == BoardConfig::InputStyle::DigitalConfirmDoubleBack) {
+    updateConfirmDoubleBack(currentTime);
     return;
   }
   if (BoardConfig::ACTIVE.inputStyle == BoardConfig::InputStyle::DigitalConfirmPowerHold) {

@@ -365,6 +365,7 @@ class InputManager {
   bool isDigitalPressed(int8_t pin) const;
   uint8_t getDigitalState() const;
   void updateConfirmBackHold(unsigned long currentTime);
+  void updateConfirmDoubleBack(unsigned long currentTime);
   void updateConfirmPowerHold(unsigned long currentTime);
   void updateDigitalTwoButton(unsigned long currentTime);
   void applyStateChange(uint8_t state, unsigned long currentTime);
@@ -466,6 +467,12 @@ class InputManager {
   unsigned long confirmBackPressStart;
   bool confirmBackPhysicalPressed;
   bool confirmBackLongPressActive;
+  bool confirmDoubleRawPressed = false;
+  bool confirmDoubleDebounced = false;
+  bool confirmDoublePending = false;
+  bool confirmDoubleBackLatched = false;
+  unsigned long confirmDoubleRawChangedAt = 0;
+  unsigned long confirmDoubleReleasedAt = 0;
   unsigned long confirmPowerPressStart;
   bool confirmPowerPhysicalPressed;
   bool confirmPowerLongPressActive;

@@ -254,7 +254,10 @@ void FreeInkDisplay::selectDriver() {
   }
   // A driver chosen after setInverted() (begin(), setDisplayX3()) must still
   // learn the standing content polarity.
-  if (_driver) _driver->setBackgroundHint(_inverted);
+  if (_driver) {
+    _driver->setBackgroundHint(_inverted);
+    _driver->setFlipped180(_flipped180);
+  }
 }
 
 const char* FreeInkDisplay::getControllerName() const { return _driver ? _driver->controllerName() : nullptr; }
@@ -417,6 +420,16 @@ void FreeInkDisplay::setInverted(const bool inverted) {
 bool FreeInkDisplay::toggleInverted() {
   setInverted(!_inverted);
   return _inverted;
+}
+
+void FreeInkDisplay::setFlipped180(const bool flipped) {
+  if (_flipped180 == flipped) return;
+  cancelGrayscalePass();
+  syncPendingAsync();
+  _flipped180 = flipped;
+  _shadowValid = false;
+  _redRamSynced = false;
+  if (_driver) _driver->setFlipped180(flipped);
 }
 
 #ifndef EINK_DISPLAY_SINGLE_BUFFER_MODE

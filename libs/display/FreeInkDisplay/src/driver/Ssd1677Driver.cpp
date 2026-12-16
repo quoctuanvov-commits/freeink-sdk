@@ -169,6 +169,20 @@ static const Ssd1677Config& ssd1677Ws397Config() {
 }
 #endif
 
+#if FREEINK_DEVICE_MOLINK_SE
+static const Ssd1677Config& ssd1677MolinkSeConfig() {
+  static const Ssd1677Config cfg = [] {
+    Ssd1677Config c = ssd1677DefaultConfig();
+    // Molink SE has 8 MB PSRAM and runs X4-class 0x17/0x41/0xA8/0x32/0x30 voltages.
+    // Enable one-pass 4-level text AA (lut_metalio_text: VCOM=0x30, VSH1=0x46) so
+    // anti-aliased edges render smoothly without 2-pass white-erase pitting.
+    c.textAaLut = lut_metalio_text;
+    return c;
+  }();
+  return cfg;
+}
+#endif
+
 #if FREEINK_DEVICE_METALIO_EINK4
 // GDEM0397T81 settings from metalio-hw-test. B/W refreshes use its OTP waveforms
 // via the vendor 0x22 sequence values; the vendor's separately supplied partial
@@ -441,12 +455,33 @@ Ssd1677Driver::Ssd1677Driver(const Ssd1677Config& cfg)
       _h(BoardConfig::ACTIVE.displayHeight),
       _wb(BoardConfig::ACTIVE.displayWidth / 8),
       _bufferSize(static_cast<uint32_t>(BoardConfig::ACTIVE.displayWidth / 8) * BoardConfig::ACTIVE.displayHeight),
-      _mirrorX(BoardConfig::ACTIVE.orientation.mirrorX),
+      _baseMirrorX(BoardConfig::ACTIVE.orientation.mirrorX),
 #if defined(FREEINK_DISPLAY_FLIPPED) || defined(FLIPPED)
-      _mirrorY(true) {}  // FREEINK_DISPLAY_FLIPPED maps to mirrorY
+      _baseMirrorY(true),  // FREEINK_DISPLAY_FLIPPED maps to mirrorY
 #else
-      _mirrorY(BoardConfig::ACTIVE.orientation.mirrorY) {}
+      _baseMirrorY(BoardConfig::ACTIVE.orientation.mirrorY),
 #endif
+      _mirrorX(_baseMirrorX),
+      _mirrorY(_baseMirrorY) {}
+
+void Ssd1677Driver::setFlipped180(const bool flipped) {
+  const bool nextX = _baseMirrorX ^ flipped;
+  const bool nextY = _baseMirrorY ^ flipped;
+  _flipped180 = flipped;
+  if (nextX == _mirrorX && nextY == _mirrorY) return;
+  _mirrorX = nextX;
+  _mirrorY = nextY;
+  _textAa.invalidate();
+  _textAaRestoreOwed = false;
+  _piccoAbsoluteRetained = false;
+  _needsGrayClear = true;
+  _needsInitialFull = true;
+  _absoluteInput = false;
+#if FREEINK_SSD1677_STOCK_TURNS
+  _turnPrevValid = false;
+  _ramHoldsTurn = false;
+#endif
+}
 
 uint32_t Ssd1677Driver::spiHz() const {
   return BoardConfig::ACTIVE.displaySpiHz != 0 ? BoardConfig::ACTIVE.displaySpiHz : 20000000;
@@ -554,7 +589,7 @@ void Ssd1677Driver::initController(EpdBus& bus) {
   bus.data((_h - 1) % 256);
   bus.data((_h - 1) / 256);
 #endif
-  bus.data(_mirrorY ? (_cfg.driverOutputScan | SCAN_TB_FLIP) : _cfg.driverOutputScan);
+  bus.data((_mirrorY && !BoardConfig::isMolinkSe()) ? (_cfg.driverOutputScan | SCAN_TB_FLIP) : _cfg.driverOutputScan);
 
   bus.cmd(CMD_BORDER_WAVEFORM);
   bus.data(_cfg.borderWaveformInit);
@@ -582,13 +617,23 @@ void Ssd1677Driver::setRamArea(EpdBus& bus, uint16_t x, uint16_t y, uint16_t w, 
   // the controller fills RAM right-to-left, completing a horizontal flip (and,
   // with mirrorY's gate-scan flip, a full 180°). Every RAM write routes through
   // here, so this one branch mirrors the BW, grayscale-strip, and window paths.
-  const uint8_t dataEntry = _mirrorX ? 0x00 : 0x01;  // X dec : X inc (Y dec)
+  const bool yIncFlip = _mirrorY && BoardConfig::isMolinkSe();
+  const uint8_t dataEntry = (_mirrorX ? 0x00 : 0x01) | (yIncFlip ? 0x02 : 0x00);
   const uint16_t xLo = x, xHi = x + w - 1;
   const uint16_t xStart = _mirrorX ? xHi : xLo;  // counter origin follows X dir
   const uint16_t xEnd = _mirrorX ? xLo : xHi;
 
-  // Gates are physically reversed on this panel.
-  y = _h - y - h;
+  uint16_t yStart = 0;
+  uint16_t yEnd = 0;
+  if (yIncFlip) {
+    yStart = y;
+    yEnd = y + h - 1;
+  } else {
+    // Gates are physically reversed on this panel.
+    const uint16_t yPhys = _h - y - h;
+    yStart = yPhys + h - 1;
+    yEnd = yPhys;
+  }
 
   bus.cmd(CMD_DATA_ENTRY_MODE);
   bus.data(dataEntry);
@@ -600,18 +645,18 @@ void Ssd1677Driver::setRamArea(EpdBus& bus, uint16_t x, uint16_t y, uint16_t w, 
   bus.data(xEnd / 256);
 
   bus.cmd(CMD_SET_RAM_Y_RANGE);
-  bus.data((y + h - 1) % 256);
-  bus.data((y + h - 1) / 256);
-  bus.data(y % 256);
-  bus.data(y / 256);
+  bus.data(yStart % 256);
+  bus.data(yStart / 256);
+  bus.data(yEnd % 256);
+  bus.data(yEnd / 256);
 
   bus.cmd(CMD_SET_RAM_X_COUNTER);
   bus.data(xStart % 256);
   bus.data(xStart / 256);
 
   bus.cmd(CMD_SET_RAM_Y_COUNTER);
-  bus.data((y + h - 1) % 256);
-  bus.data((y + h - 1) / 256);
+  bus.data(yStart % 256);
+  bus.data(yStart / 256);
 }
 
 void Ssd1677Driver::writeRam(EpdBus& bus, uint8_t ramCmd, const uint8_t* data, uint32_t size) {
@@ -966,7 +1011,8 @@ void Ssd1677Driver::displayImpl(EpdBus& bus, const uint8_t* fb, const uint8_t* p
   // Leaving the reader: the first fast B/W screen after a text AA page runs one
   // clean (Half) refresh, which clears the page's ghost from the new screen.
   if (mode == RefreshMode::Fast && _textAaRestoreOwed && !_readerRefresh && prev == nullptr &&
-      (BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX4Pro || BoardConfig::isX4Classic()))
+      (BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX4Pro || BoardConfig::isX4Classic() ||
+       BoardConfig::isMolinkSe()))
     mode = RefreshMode::Half;
   restoreTextAaBaseline(bus, refreshReadsRed(prev, mode));
   _textAa.invalidate();
@@ -1674,6 +1720,9 @@ static const Ssd1677Config& ssd1677ActiveConfig() {
     // opted in (see ssd1677X4Config); stock 0xFC parity otherwise.
 #ifdef FREEINK_X4_FAST_DU_SHORTCUT
     case BoardConfig::Board::XteinkX4: return ssd1677X4Config();
+#endif
+#if FREEINK_DEVICE_MOLINK_SE
+    case BoardConfig::Board::MolinkSe: return ssd1677MolinkSeConfig();
 #endif
     default: return ssd1677DefaultConfig();
   }

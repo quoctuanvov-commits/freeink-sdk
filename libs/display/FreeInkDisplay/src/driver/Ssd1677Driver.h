@@ -152,6 +152,10 @@ class Ssd1677Driver : public PanelDriver {
   bool displayRetainedGrayscaleOverlay(EpdBus& bus, const uint8_t* fb, uint16_t x, uint16_t y,
                                        uint16_t w, uint16_t h) override;
 
+  // Toggle runtime 180-degree panel inversion (orthogonal to renderer orientation).
+  void setFlipped180(bool flipped) override;
+  bool isFlipped180() const override { return _flipped180; }
+
   // No grayscaleRevert override. Grayscale exits via cleanupGrayscaleBuffers
   // (RED resync) or a promoted single-pass HALF clean in displayImpl/displayWindow.
   // Stock 7.4.4 has a dedicated grey_revert waveform, but it is not yet ported.
@@ -215,8 +219,11 @@ class Ssd1677Driver : public PanelDriver {
 
   // Panel mount transform from BoardProfile.orientation (mirrorX via RAM column
   // addressing in setRamArea, mirrorY via the gate-scan direction). 180° = both.
+  bool _baseMirrorX = false;
+  bool _baseMirrorY = false;
   bool _mirrorX = false;
   bool _mirrorY = false;
+  bool _flipped180 = false;
 
   bool _isScreenOn = false;
   bool _inGrayscaleMode = false;

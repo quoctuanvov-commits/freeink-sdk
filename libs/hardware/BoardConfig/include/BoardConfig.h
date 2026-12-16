@@ -99,15 +99,18 @@
 #ifndef FREEINK_DEVICE_E1001
 #define FREEINK_DEVICE_E1001 0
 #endif
+#ifndef FREEINK_DEVICE_MOLINK_SE
+#define FREEINK_DEVICE_MOLINK_SE 0
+#endif
 
 // --- 2) Coherence: exactly one MCU family, at least one device ---------------
 #if !(FREEINK_DEVICE_X4 || FREEINK_DEVICE_X3 || FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_M5 || \
       FREEINK_DEVICE_MURPHY || FREEINK_DEVICE_SILKSCREEN || FREEINK_DEVICE_LILYGO || FREEINK_DEVICE_M5PAPER ||               \
       FREEINK_DEVICE_STICKY || FREEINK_DEVICE_PAPERMONO || FREEINK_DEVICE_PAPERS3 || FREEINK_DEVICE_MURPHY_M4 ||         \
       FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_ONEPAGE || FREEINK_DEVICE_WS397 || FREEINK_DEVICE_METALIO_EINK4 || \
-      FREEINK_DEVICE_PICCO || FREEINK_DEVICE_E1001)
+      FREEINK_DEVICE_PICCO || FREEINK_DEVICE_E1001 || FREEINK_DEVICE_MOLINK_SE)
 #error \
-    "FreeInk: no device selected. Pass at least one -DFREEINK_DEVICE_<NAME> (X4, X3, X4PRO, X4CLASSIC, M5, MURPHY, SILKSCREEN, LILYGO, M5PAPER, STICKY, PAPERMONO, PAPERS3, MURPHY_M4, EEGO_A4, ONEPAGE, WS397, METALIO_EINK4, PICCO, E1001) in your build env — see platformio.sample.ini."
+    "FreeInk: no device selected. Pass at least one -DFREEINK_DEVICE_<NAME> (X4, X3, X4PRO, X4CLASSIC, M5, MURPHY, SILKSCREEN, LILYGO, M5PAPER, STICKY, PAPERMONO, PAPERS3, MURPHY_M4, EEGO_A4, ONEPAGE, WS397, METALIO_EINK4, PICCO, E1001, MOLINK_SE) in your build env — see platformio.sample.ini."
 #endif
 // Each device belongs to one MCU family; a binary targets exactly one. X3/X4 are
 // ESP32-C3; M5 PaperColor/Murphy/Silkscreen/LilyGo are ESP32-S3; M5Paper v1.1 is the
@@ -119,7 +122,7 @@
   (FREEINK_DEVICE_M5 || FREEINK_DEVICE_MURPHY || FREEINK_DEVICE_SILKSCREEN || FREEINK_DEVICE_LILYGO ||        \
    FREEINK_DEVICE_STICKY || FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_PAPERMONO ||  \
    FREEINK_DEVICE_PAPERS3 || FREEINK_DEVICE_MURPHY_M4 || FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_WS397 || FREEINK_DEVICE_METALIO_EINK4 || \
-   FREEINK_DEVICE_PICCO || FREEINK_DEVICE_E1001)
+   FREEINK_DEVICE_PICCO || FREEINK_DEVICE_E1001 || FREEINK_DEVICE_MOLINK_SE)
 #define FREEINK_MCU_ESP32 (FREEINK_DEVICE_M5PAPER)
 #if (FREEINK_MCU_C3 + FREEINK_MCU_C61 + FREEINK_MCU_S3 + FREEINK_MCU_ESP32) != 1
 #error \
@@ -135,7 +138,7 @@
 // references — see docs/xteink-x4pro-support.md.
 #if FREEINK_DEVICE_X4 || FREEINK_DEVICE_SILKSCREEN || FREEINK_DEVICE_STICKY || FREEINK_DEVICE_X4PRO || \
     FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_MURPHY_M4 || FREEINK_DEVICE_ONEPAGE || FREEINK_DEVICE_WS397 || FREEINK_DEVICE_METALIO_EINK4 || \
-    FREEINK_DEVICE_PICCO
+    FREEINK_DEVICE_PICCO || FREEINK_DEVICE_MOLINK_SE
 #define FREEINK_DRIVER_SSD1677 1
 #else
 #define FREEINK_DRIVER_SSD1677 0
@@ -353,7 +356,7 @@
 #define FREEINK_BATTERY_I2C_GAUGE                                                            \
   (FREEINK_DEVICE_X3 || FREEINK_DEVICE_LILYGO || FREEINK_DEVICE_STICKY || FREEINK_DEVICE_X4PRO || \
    FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_WS397 || FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_PICCO || \
-   FREEINK_DEVICE_EEGO_A4)
+   FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_MOLINK_SE)
 #endif
 #ifndef FREEINK_CAP_COLOR
 #define FREEINK_CAP_COLOR (FREEINK_DEVICE_M5)
@@ -373,15 +376,16 @@
 #define FREEINK_CAP_RTC                                                                             \
   (FREEINK_DEVICE_X3 || FREEINK_DEVICE_STICKY || FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC || \
    FREEINK_DEVICE_PAPERMONO || FREEINK_DEVICE_PAPERS3 || FREEINK_DEVICE_LILYGO || FREEINK_DEVICE_EEGO_A4 || \
-   FREEINK_DEVICE_WS397 || FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_PICCO || FREEINK_DEVICE_E1001)
+   FREEINK_DEVICE_WS397 || FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_PICCO || FREEINK_DEVICE_E1001 || \
+   FREEINK_DEVICE_MOLINK_SE)
 #endif
 #ifndef FREEINK_CAP_TEMP_HUMIDITY
 #define FREEINK_CAP_TEMP_HUMIDITY (FREEINK_DEVICE_STICKY)
 #endif
 #ifndef FREEINK_CAP_IMU
-#define FREEINK_CAP_IMU \
-  (FREEINK_DEVICE_X3 || FREEINK_DEVICE_STICKY || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_WS397 || FREEINK_DEVICE_METALIO_EINK4 || \
-   FREEINK_DEVICE_PICCO || FREEINK_DEVICE_PAPERMONO)
+#define FREEINK_CAP_IMU                                                                                              \
+  (FREEINK_DEVICE_X3 || FREEINK_DEVICE_STICKY || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_WS397 ||                 \
+   FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_PICCO || FREEINK_DEVICE_PAPERMONO || FREEINK_DEVICE_MOLINK_SE)
 #endif
 // Consumer-triggered vibration output; independent of audio and input events.
 #ifndef FREEINK_CAP_HAPTIC
@@ -430,7 +434,8 @@
 #ifndef FREEINK_SD_SDMMC
 #define FREEINK_SD_SDMMC                                                                            \
   (FREEINK_DEVICE_SILKSCREEN || FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_PAPERMONO || \
-   FREEINK_DEVICE_MURPHY_M4 || FREEINK_DEVICE_WS397 || FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_PICCO)
+   FREEINK_DEVICE_MURPHY_M4 || FREEINK_DEVICE_WS397 || FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_PICCO || \
+   FREEINK_DEVICE_MOLINK_SE)
 #endif
 
 // Serial log transport hint for consumer firmware. Boards can share the same MCU
@@ -493,6 +498,7 @@ enum class Board : uint8_t {
                 // capacitive touch, 2-ch I2C frontlight, 4-bit SDMMC, ADC battery. RE'd from retail
                 // firmware.
   SeeedE1001,   // Seeed reTerminal E1001: ESP32-S3, UC8179 7.5" 800x480 SPI panel, 3 keys, microSD over SPI
+  MolinkSe,     // Molink SE: ESP32-S3R8N16, SSD1677 4.26" 800x480 SPI panel, 3 side keys + power, 4-bit SDMMC, BQ25890
   DeLink [[deprecated("renamed to Board::Silkscreen")]] = Silkscreen,
 };
 
@@ -501,6 +507,7 @@ enum class InputStyle : uint8_t {
   XteinkAdcLadder,          // resistor ladder on two ADC pins (X3/X4)
   DigitalButtons,           // plain active-low GPIO buttons
   DigitalConfirmBackHold,   // confirm held > N ms synthesizes BACK (M5 PaperColor)
+  DigitalConfirmDoubleBack, // confirm tap=CONFIRM, double-press=BACK, hold=long CONFIRM (Molink SE)
   DigitalConfirmPowerHold,  // confirm click, power hold on a shared GPIO
   DigitalFiveKey,           // 3 physical GPIO keys + synthesized events (Murphy M3)
   DigitalTwoButton,         // short up/down; holds synthesize back/confirm/power
@@ -596,7 +603,7 @@ struct SdmmcPins {
 // when it does not answer (EEGO A4).
 // Axp2101: not a gauge chip but a PMIC whose fuel-gauge block reports SoC directly
 // (Waveshare ESP32-S3-ePaper-3.97). Its registers live in Axp2101.h.
-enum class GaugeType : uint8_t { Bq27220, Cw2017, Axp2101, Cw2015 };
+enum class GaugeType : uint8_t { Bq27220, Cw2017, Axp2101, Cw2015, Bq25890 };
 
 // The I2C charger IC at batteryGauge.chargerAddr. All report CHRG_STAT in bits
 // [4:3] of a status register (BQ25896 REG0B, SGM41562 and AW32001 REG08); SGM41562
@@ -785,7 +792,7 @@ struct MicConfig {
 };
 
 enum class RtcType : uint8_t { None, Pcf8563, Ds3231, Rx8130, Pcf85063 };
-enum class ImuType : uint8_t { None, Lsm6ds3, Qmi8658, Sc7a20h, Bmi270 };
+enum class ImuType : uint8_t { None, Lsm6ds3, Qmi8658, Sc7a20h, Bmi270, Lis2dh12 };
 
 // On-board I2C sensors sharing one bus (e.g. the Sticky's RTC + temp/humidity +
 // IMU on SDA1/SCL0, the same bus as its fuel gauge). Each addr is 0 when that
@@ -853,6 +860,19 @@ struct HapticConfig {
   int8_t gpio = PIN_UNASSIGNED;
   bool activeHigh = true;
   uint32_t pwmFrequency = 20000;
+};
+
+enum class OledController : uint8_t { None = 0, Ssd1322, Sh1122, Ssd1362 };
+
+struct OledConfig {
+  OledController controller = OledController::None;
+  int8_t sclk = PIN_UNASSIGNED;
+  int8_t mosi = PIN_UNASSIGNED;
+  int8_t cs = PIN_UNASSIGNED;
+  int8_t dc = PIN_UNASSIGNED;
+  int8_t rst = PIN_UNASSIGNED;
+  uint16_t width = 0;
+  uint16_t height = 0;
 };
 
 struct BoardProfile {
@@ -939,6 +959,8 @@ struct BoardProfile {
   // readouts) when those corners need more room than cornerRadius. 0 = use
   // cornerRadius.
   uint8_t bottomCornerRadius = 0;
+  // Secondary graphic OLED display (e.g. Molink SE 256x64 SSD1322 over HSPI).
+  OledConfig oled = {};
 };
 
 constexpr TouchConfig NO_TOUCH = {TouchController::None,
@@ -2208,6 +2230,57 @@ constexpr BoardProfile ONEPAGE = {
 static_assert(ONEPAGE.displayWidth / 8 * ONEPAGE.displayHeight == 48000,
               "OnePage framebuffer must be 48,000 bytes (800/8 x 480)");
 
+// --- Molink SE — ESP32-S3-N16R8, SSD1677 4.26" 800x480 + SSD1362 256x64 ----
+//   Display: SSD1677 800x480 on SPI (SCLK11, MOSI12, CS10, DC9, RST8, BUSY7), VCC_3V3
+//   OLED: SSD1362 256x64 on SPI (SCLK14, MOSI13, CS17, DC15, RST16)
+//   TF card: 4-bit SDMMC (CLK41, CMD40, D0=48, D1=47, D2=38, D3=39), TF_PWR=GPIO42 active-LOW
+//   Buttons: active-LOW w/ 10k pull-ups (MID/CONFIRM=GPIO0, DOWN=GPIO1, UP=GPIO2, POWER=GPIO4)
+//   I2C (SDA5, SCL6): BQ25890 (0x6A), HT8563/PCF8563 RTC (0x51), FUSB302B (0x22), LIS2DH12 (0x18)
+constexpr BoardProfile MOLINK_SE = {
+    Board::MolinkSe,
+    "molink_se",
+    InputStyle::DigitalConfirmDoubleBack,
+    DisplayController::SSD1677,
+    800,
+    480,
+    {11, 12, 10, 9, 8, 7, PIN_UNASSIGNED},
+    20000000,  // displaySpiHz: SSD1677 write limit
+    {PIN_UNASSIGNED, PIN_UNASSIGNED, PIN_UNASSIGNED, PIN_UNASSIGNED, 42, true, 0, false, true},
+    {PIN_UNASSIGNED, 0, PIN_UNASSIGNED, PIN_UNASSIGNED, 2, 1, 4, false},
+    PIN_UNASSIGNED,  // batteryAdc: none — read from BQ25890 ADC
+    18,              // batteryChargeStatus: GPIO18 (CHRG_OK_H)
+    2.0f,
+    PIN_UNASSIGNED,  // usbDetect: read from BQ25890 REG0B
+    NO_TOUCH,
+    NO_FRONTLIGHT,
+    NO_AUDIO,
+    NO_LEDS,
+    ROTATE_180,
+    {41, 40, 48, 47, 38, 39, 4},  // SDMMC 4-bit: CLK41 CMD40 D0=48 D1=47 D2=38 D3=39
+    {5, 6, 400000, 0x6A, 0x6A, 0, GaugeType::Bq25890, 0},
+    NO_MIC,
+    {5, 6, 400000, 0x51, 0, 0x18, 0, RtcType::Pcf8563, ImuType::Lis2dh12},
+    1.0f,
+    {},
+    0,
+    {0, 0, 0, 0},
+    true,  // batteryChargeStatusActiveHigh: CHRG_OK_H
+    NO_I2C_FRONTLIGHT,
+    {},
+    0,
+    0,
+    0,
+    100,
+    100,
+    0,
+    true,
+    0,
+    0,
+    {OledController::Ssd1362, 14, 13, 17, 15, 16, 256, 64}};
+
+static_assert(MOLINK_SE.displayWidth / 8 * MOLINK_SE.displayHeight == 48000,
+              "Molink SE framebuffer must be 48,000 bytes (800/8 x 480)");
+
 // Largest framebuffer (bytes) over the devices compiled into this build, derived
 // from the profiles above. The display facade sizes its static framebuffer to
 // this so one binary holds whichever panel is runtime-selected; a single-device
@@ -2235,12 +2308,15 @@ constexpr uint32_t MAX_FRAMEBUFFER_BYTES = cmax(
                         cmax(FREEINK_DEVICE_WS397 ? panelBytes(WS_EPAPER_397) : 0u,
                              cmax(FREEINK_DEVICE_METALIO_EINK4 ? panelBytes(METALIO_EINK4) : 0u,
                                   cmax(FREEINK_DEVICE_PICCO ? panelBytes(PICCO) : 0u,
-                                       FREEINK_DEVICE_E1001 ? panelBytes(SEEED_E1001) : 0u))))))));
+                                       cmax(FREEINK_DEVICE_E1001 ? panelBytes(SEEED_E1001) : 0u,
+                                            FREEINK_DEVICE_MOLINK_SE ? panelBytes(MOLINK_SE) : 0u)))))))));
 
 // Compile-time default device — the profile ACTIVE starts as. With a single
 // device in the build this is the only device; with several same-MCU devices it
 // is the boot default until the consumer calls selectDevice().
-#if FREEINK_DEVICE_METALIO_EINK4
+#if FREEINK_DEVICE_MOLINK_SE
+constexpr BoardProfile DEFAULT_DEVICE = MOLINK_SE;
+#elif FREEINK_DEVICE_METALIO_EINK4
 constexpr BoardProfile DEFAULT_DEVICE = METALIO_EINK4;
 #elif FREEINK_DEVICE_E1001
 constexpr BoardProfile DEFAULT_DEVICE = SEEED_E1001;
@@ -2331,6 +2407,7 @@ FREEINK_CHECK_TOUCH_DRIVER(FREEINK_DEVICE_ONEPAGE, ONEPAGE);
 FREEINK_CHECK_TOUCH_DRIVER(FREEINK_DEVICE_METALIO_EINK4, METALIO_EINK4);
 FREEINK_CHECK_TOUCH_DRIVER(FREEINK_DEVICE_WS397, WS_EPAPER_397);
 FREEINK_CHECK_TOUCH_DRIVER(FREEINK_DEVICE_PICCO, PICCO);
+FREEINK_CHECK_TOUCH_DRIVER(FREEINK_DEVICE_MOLINK_SE, MOLINK_SE);
 FREEINK_CHECK_TOUCH_DRIVER(1, DEFAULT_DEVICE);  // a device missing above still boots as this
 #undef FREEINK_CHECK_TOUCH_DRIVER
 #endif
@@ -2446,6 +2523,11 @@ inline bool selectDevice(Board which) {
       ACTIVE = SEEED_E1001;
       break;
 #endif
+#if FREEINK_DEVICE_MOLINK_SE
+    case Board::MolinkSe:
+      ACTIVE = MOLINK_SE;
+      break;
+#endif
     default:
       return false;
   }
@@ -2473,6 +2555,7 @@ inline bool isOnePage() { return ACTIVE.board == Board::OnePage; }
 inline bool isWsEpaper397() { return ACTIVE.board == Board::WsEpaper397; }
 inline bool isPicco() { return ACTIVE.board == Board::Picco; }
 inline bool isSeeedE1001() { return ACTIVE.board == Board::SeeedE1001; }
+inline bool isMolinkSe() { return ACTIVE.board == Board::MolinkSe; }
 inline bool hasTouch() { return ACTIVE.touch.controller != TouchController::None; }
 inline bool hasHomeKey() { return ACTIVE.touch.hasHomeKey; }
 // Front Left/Right keys. Their absence means a side rocker (three side keys +
@@ -2491,6 +2574,7 @@ inline bool hasColorTemperatureFrontlight() {
          ACTIVE.i2cFrontlight.controller == I2cFrontlightController::PiccoDualLed;
 }
 inline bool hasAudio() { return ACTIVE.audio.output != AudioOutput::None; }
+inline bool hasOled() { return ACTIVE.oled.controller != OledController::None; }
 
 // Safety guard: a power-latch pin must never coincide with a display or SDMMC
 // bus pin. A latch is driven hard HIGH (asserted) or LOW (power-off) and held

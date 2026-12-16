@@ -1,42 +1,25 @@
-# FreeInk SDK documentation
+# FreeInk SDK Documentation
 
-Start with the [SDK overview and PlatformIO setup](../README.md#using-freeink-from-platformio).
-Device build flags and dependencies are in [platformio.sample.ini](../platformio.sample.ini).
+Hardware profile and integration reference for the **MoLink SE Dual Screen** (`molink-se-custom` branch).
 
-## Integration guides
+## Target Hardware
+
+- **[MoLink SE Dual Screen](molink-se-support.md)** — `ESP32-S3-N16R8`, `4.26"` `800×480` `SSD1677` + `256×64` `SSD1362` OLED (`FREEINK_DEVICE_MOLINK_SE`).
+
+## SDK Integration Guides
 
 | Guide | Covers |
 |---|---|
-| [ESP-IDF](esp-idf.md) | Building the display and FreeInkUI as an ESP-IDF component, without arduino-esp32 |
-| [FreeInkUI](freeink-ui.md) | UI runtime, components, themes, input adapters, and adoption |
-| [FreeInkBook](freeink-book.md) | EPUB parsing, layout, fonts, rendering, and caches |
-| [Grayscale capabilities](grayscale-capabilities.md) | Overlay and absolute encodings, uploads, and recovery |
-| [Measuring gray levels](measuring-gray-levels.md) | Gray chart and photo measurement of a panel's four image gray levels |
-| [Deferred refresh migration](deferred-refresh-migration.md) | Split refresh interface and consumer migration |
-| [MCU portability](consumer-mcu-portability.md) | Runtime profiles, GPIO wakeup, and C3/S3 differences |
-| [BLE keyboard host](ble-keyboard-host.md) | Enabling and using BLE HID input |
-| [Haptic feedback](haptics.md) | Consumer-triggered vibration, PWM intensity and asynchronous patterns |
-| [Adding touch](adding-a-touch-controller.md) | Every place to register a new touch device or controller |
-| [Testing](testing.md) | Local host regression suites and validation limits |
+| [FreeInkUI](freeink-ui.md) | Immediate-mode UI runtime, components, themes, and input adapters |
+| [FreeInkBook](freeink-book.md) | EPUB parsing, layout, fonts, dithering, and caches |
+| [ESP-IDF](esp-idf.md) | Using FreeInk display/UI components under ESP-IDF |
+| [BLE keyboard host](ble-keyboard-host.md) | Enabling and using BLE HID page-turner remotes |
+| [Grayscale capabilities](grayscale-capabilities.md) | Anti-aliasing overlays and LUT behavior |
+| [Deferred refresh migration](deferred-refresh-migration.md) | Split refresh interface |
+| [MCU portability](consumer-mcu-portability.md) | ESP32-S3 deep sleep, wakeup, and GPIO details |
+| [Testing](testing.md) | Local host test suites |
 
-## Board support
+## Provenance & License
 
-These notes distinguish implemented support, firmware-derived findings, and
-hardware validation. See the [supported-device table](../README.md#supported-devices)
-for the full device list.
-
-- [Xteink X3 UC8279 variant](xteink-x3-uc8279-support.md)
-- [Xteink X4 Pro](xteink-x4pro-support.md)
-- [Xteink X4 Classic](xteink-x4c-support.md)
-- [EEGO A4](eego-a4-support.md)
-- [LilyGo T5 S3](lilygo-t5s3-support.md)
-- [M5Stack PaperS3](m5stack-papers3-support.md)
-- [Metalio E-Ink 4](metalio-eink4-support.md)
-- [OnePage ESP32-C61](onepage-c61-support.md)
-- [Waveshare ESP32-S3-ePaper-3.97](waveshare-epaper-397-support.md)
-
-## Driver provenance
-
-- [Display driver reference coverage](display-driver-references.md): source hierarchy and change policy.
-- [X4 Pro Licorice firmware audit](xteink-x4pro-licorice-analysis.md): findings tied to specific OEM firmware images.
-- [Attribution](../NOTICE) and [license](../LICENSE).
+- [Display driver reference coverage](display-driver-references.md)
+- [Attribution](../NOTICE) and [MIT License](../LICENSE)

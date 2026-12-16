@@ -75,6 +75,17 @@ constexpr uint8_t SC7_100HZ = 0x57;  // XYZ on, LPen off
 constexpr uint8_t SC7_DIG_CTRL = 0x57;
 constexpr float SC7_G_PER_RAW_LSB = 1.0f / 16384.0f;  // section 13.13: 0x4000 = 1 g at ±2 g
 
+// ST LIS2DH12TR (3-axis accelerometer, 0x18/0x19).
+constexpr uint8_t LIS2DH_ID = 0x33;
+constexpr uint8_t LIS2DH_CTRL0 = 0x1E;
+constexpr uint8_t LIS2DH_CTRL1 = 0x20;
+constexpr uint8_t LIS2DH_CTRL4 = 0x23;
+constexpr uint8_t LIS2DH_STATUS = 0x27;
+constexpr uint8_t LIS2DH_OUT = 0x28 | 0x80;
+constexpr uint8_t LIS2DH_POWER_DOWN = 0x00;
+constexpr uint8_t LIS2DH_25HZ_XYZ = 0x37;  // 25 Hz XYZ normal/HR (~6 uA)
+constexpr uint8_t LIS2DH_CTRL4_BDU_HR = 0x88;  // BDU=1, HR=1 (12-bit left-aligned), ±2 g
+
 // Paper Mono is the only stock profile with a BMI270. Custom board builds can
 // opt in; other IMU builds discard the upload code and its 8 KiB configuration.
 #ifndef FREEINK_IMU_BMI270
@@ -208,6 +219,40 @@ bool configureSc7a20h(uint8_t addr) {
     if (!readRegs(addr, SC7_DIG_CTRL, &dig, 1) || !writeReg(addr, SC7_DIG_CTRL, dig | 0x08)) return false;
   }
   return writeReg(addr, SC7_CTRL1, SC7_100HZ);
+}
+
+bool lis2dh12PresentAt(uint8_t addr) {
+  uint8_t who = 0;
+  return readRegs(addr, REG_WHO_AM_I, &who, 1) && who == LIS2DH_ID;
+}
+
+bool configureLis2dh12(uint8_t addr) {
+  if (!writeReg(addr, LIS2DH_CTRL1, LIS2DH_POWER_DOWN)) return false;
+  if (addr == 0x18) {
+    // Disconnect SA0 internal pull-up when strapped to GND (CTRL_REG0 bit 7).
+    writeReg(addr, LIS2DH_CTRL0, 0x90);
+  }
+  if (!writeReg(addr, LIS2DH_CTRL4, LIS2DH_CTRL4_BDU_HR)) return false;
+  return writeReg(addr, LIS2DH_CTRL1, LIS2DH_25HZ_XYZ);
+}
+
+void applyMountCorrection(const BoardConfig::SensorsConfig& s, Imu::Sample& out) {
+  if (s.imuSwapXY) {
+    float t = out.ax;
+    out.ax = out.ay;
+    out.ay = t;
+    t = out.gx;
+    out.gx = out.gy;
+    out.gy = t;
+  }
+  if (s.imuFlipX) {
+    out.ax = -out.ax;
+    out.gx = -out.gx;
+  }
+  if (s.imuFlipY) {
+    out.ay = -out.ay;
+    out.gy = -out.gy;
+  }
 }
 
 bool bmi270PresentAt(uint8_t addr) {
@@ -348,6 +393,43 @@ bool Imu::begin() {
       delay(10);  // one 100 Hz sample period, also exceeds the 1 ms startup time
       break;
     }
+    case BoardConfig::ImuType::Lis2dh12: {
+      if (configuredAddr != 0x18 && configuredAddr != 0x19) return false;
+      const uint8_t alternate = configuredAddr == 0x19 ? 0x18 : 0x19;
+      if (lis2dh12PresentAt(configuredAddr)) {
+        addr_ = configuredAddr;
+        if (!configureLis2dh12(addr_)) {
+          writeReg(addr_, LIS2DH_CTRL1, LIS2DH_POWER_DOWN);
+          addr_ = 0;
+          return false;
+        }
+        delay(5);
+      } else if (lis2dh12PresentAt(alternate)) {
+        addr_ = alternate;
+        if (!configureLis2dh12(addr_)) {
+          writeReg(addr_, LIS2DH_CTRL1, LIS2DH_POWER_DOWN);
+          addr_ = 0;
+          return false;
+        }
+        delay(5);
+      } else {
+        uint8_t who0 = 0, who1 = 0;
+        if (readRegs(configuredAddr, REG_WHO_AM_I, &who0, 1) && who0 == SC7_ID) {
+          addr_ = configuredAddr;
+        } else if (readRegs(alternate, REG_WHO_AM_I, &who1, 1) && who1 == SC7_ID) {
+          addr_ = alternate;
+        } else {
+          return false;
+        }
+        if (!configureSc7a20h(addr_)) {
+          writeReg(addr_, SC7_CTRL1, SC7_POWER_DOWN);
+          addr_ = 0;
+          return false;
+        }
+        delay(10);
+      }
+      break;
+    }
     case BoardConfig::ImuType::Bmi270: {
       if (!FREEINK_IMU_BMI270) return false;
       if (configuredAddr != BMI270_ADDR_68 && configuredAddr != BMI270_ADDR_69) return false;
@@ -384,7 +466,7 @@ bool Imu::read(Sample& out) {
   const uint8_t addr = addr_;
   if (!begun_ || addr == 0) return false;
   const auto& s = BoardConfig::ACTIVE.sensors;
-  if (s.imuType == BoardConfig::ImuType::Sc7a20h) {
+  if (s.imuType == BoardConfig::ImuType::Sc7a20h || s.imuType == BoardConfig::ImuType::Lis2dh12) {
     if (sleeping_) return false;
     uint8_t status = 0, raw[6] = {};
     if (!readRegs(addr, SC7_STATUS, &status, 1) || !(status & 0x08)) return false;
@@ -394,6 +476,7 @@ bool Imu::read(Sample& out) {
     const int16_t ay = static_cast<int16_t>((raw[2] & 0xF0) | (uint16_t(raw[3]) << 8));
     const int16_t az = static_cast<int16_t>((raw[4] & 0xF0) | (uint16_t(raw[5]) << 8));
     out = {ax * SC7_G_PER_RAW_LSB, ay * SC7_G_PER_RAW_LSB, az * SC7_G_PER_RAW_LSB, 0, 0, 0};
+    applyMountCorrection(s, out);
     return true;
   }
   uint8_t g[6] = {};
@@ -447,22 +530,7 @@ bool Imu::read(Sample& out) {
 
   // Mount correction (see SensorsConfig): swap first, then flip, applied to
   // accel and gyro together so both report the same board frame.
-  if (s.imuSwapXY) {
-    float t = out.ax;
-    out.ax = out.ay;
-    out.ay = t;
-    t = out.gx;
-    out.gx = out.gy;
-    out.gy = t;
-  }
-  if (s.imuFlipX) {
-    out.ax = -out.ax;
-    out.gx = -out.gx;
-  }
-  if (s.imuFlipY) {
-    out.ay = -out.ay;
-    out.gy = -out.gy;
-  }
+  applyMountCorrection(s, out);
   return true;
 }
 
@@ -478,6 +546,10 @@ bool Imu::sleep() {
       return powerDownQmi8658(addr);
     case BoardConfig::ImuType::Sc7a20h:
       if (!writeReg(addr, SC7_CTRL1, SC7_POWER_DOWN)) return false;
+      sleeping_ = true;
+      return true;
+    case BoardConfig::ImuType::Lis2dh12:
+      if (!writeReg(addr, LIS2DH_CTRL1, LIS2DH_POWER_DOWN)) return false;
       sleeping_ = true;
       return true;
     case BoardConfig::ImuType::Bmi270:
@@ -505,6 +577,11 @@ bool Imu::wake() {
     case BoardConfig::ImuType::Sc7a20h:
       if (!writeReg(addr, SC7_CTRL1, SC7_100HZ)) return false;
       delay(10);
+      sleeping_ = false;
+      return true;
+    case BoardConfig::ImuType::Lis2dh12:
+      if (!writeReg(addr, LIS2DH_CTRL1, LIS2DH_25HZ_XYZ)) return false;
+      delay(5);
       sleeping_ = false;
       return true;
     case BoardConfig::ImuType::Bmi270:

@@ -116,6 +116,9 @@ class FreeInkDisplay {
   void setInverted(bool inverted);
   bool toggleInverted();
   bool isInverted() const { return _inverted; }
+  // Runtime 180-degree display flip (orthogonal to GfxRenderer::Orientation).
+  void setFlipped180(bool flipped);
+  bool isFlipped180() const { return _flipped180; }
 #ifndef EINK_DISPLAY_SINGLE_BUFFER_MODE
   void swapBuffers();
 #endif
@@ -516,6 +519,7 @@ class FreeInkDisplay {
   bool _singleBufferFastDiff = false;
   bool _fastGrayscaleLut = false;
   bool _inverted = false;
+  bool _flipped180 = false;
   // Overlay grayscale passes are allowed in the current polarity.
   bool grayAllowed() const;
   bool _inversionDirty = false;

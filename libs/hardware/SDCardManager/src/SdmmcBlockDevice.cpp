@@ -19,7 +19,14 @@ bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins) {
   if (pins.busWidth == 0) return false;
   // The sleep path may hold the bus pads (Picco); a held pad ignores the slot setup.
   for (const int8_t pin : {pins.clk, pins.cmd, pins.d0, pins.d1, pins.d2, pins.d3}) {
-    if (pin >= 0) gpio_hold_dis(static_cast<gpio_num_t>(pin));
+    if (pin >= 0) {
+      gpio_hold_dis(static_cast<gpio_num_t>(pin));
+#if FREEINK_DEVICE_MOLINK_SE
+      if (BoardConfig::isMolinkSe()) {
+        gpio_reset_pin(static_cast<gpio_num_t>(pin));
+      }
+#endif
+    }
   }
 
 #if FREEINK_DEVICE_METALIO_EINK4
@@ -46,12 +53,39 @@ bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins) {
   }
 #endif
 
+  const int8_t sdPwr = BoardConfig::ACTIVE.sd.powerEnable;
+  if (sdPwr >= 0) {
+    gpio_hold_dis(static_cast<gpio_num_t>(sdPwr));
+#if FREEINK_DEVICE_MOLINK_SE
+    if (BoardConfig::isMolinkSe()) {
+      gpio_reset_pin(static_cast<gpio_num_t>(sdPwr));
+    }
+#endif
+    pinMode(sdPwr, OUTPUT);
+  }
+#if FREEINK_DEVICE_MOLINK_SE
+  // Drain switched rail (GPIO42=HIGH) cleanly before SDMMC host attaches pins.
+  if (BoardConfig::isMolinkSe() && sdPwr >= 0) {
+    digitalWrite(sdPwr, HIGH);
+    for (const int8_t p : {pins.clk, pins.cmd, pins.d0, pins.d1, pins.d2, pins.d3}) {
+      if (p >= 0) {
+        pinMode(p, OUTPUT);
+        digitalWrite(p, LOW);
+      }
+    }
+    delay(80);
+    for (const int8_t p : {pins.clk, pins.cmd, pins.d0, pins.d1, pins.d2, pins.d3}) {
+      if (p >= 0) pinMode(p, INPUT);
+    }
+  }
+#endif
+
   // Host config matches the OEM (recovered from app1's mountSD via Ghidra): full
   // default capability flags (0x37) with the actual width selected via slot.width
   // only, and the data clock at 40 MHz. The read timeouts we chased earlier were a
   // mount-sequencing problem, not a clock-margin one — see the retry loop below.
   sdmmc_host_t host = SDMMC_HOST_DEFAULT();
-  host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;  // 40 MHz (SDMMC_FREQ_DEFAULT is 20 MHz)
+  host.max_freq_khz = BoardConfig::isMolinkSe() ? SDMMC_FREQ_DEFAULT : SDMMC_FREQ_HIGHSPEED;
 
   // Slot pin map. The ESP32-S3 routes SDMMC through the GPIO matrix, so the data
   // and clock/command lines are assignable (unlike the classic ESP32's fixed slot).
@@ -63,7 +97,11 @@ bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins) {
   slot.d1 = static_cast<gpio_num_t>(pins.d1);
   slot.d2 = static_cast<gpio_num_t>(pins.d2);
   slot.d3 = static_cast<gpio_num_t>(pins.d3);
-  slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+  // Molink SE has external 10k pull-ups wired to switched VCC_3V3_B; skip internal
+  // VDD3P3 pull-ups so they cannot back-power the card during power-off resets.
+  if (!BoardConfig::isMolinkSe()) {
+    slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+  }
 
   if (sdmmc_host_init() != ESP_OK) return false;
   if (sdmmc_host_init_slot(host.slot, &slot) != ESP_OK) {
@@ -88,11 +126,6 @@ bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins) {
   // active-LOW enable that gates the card's data path, not a one-shot rail. Confirmed
   // on hardware: pulsing then holding LOW mounts reliably, whereas driving it HIGH
   // after init breaks every block read with 0x107.
-  const int8_t sdPwr = BoardConfig::ACTIVE.sd.powerEnable;
-  if (sdPwr >= 0) {
-    gpio_hold_dis(static_cast<gpio_num_t>(sdPwr));
-    pinMode(sdPwr, OUTPUT);
-  }
   // Keep one DMA-capable bounce buffer for all block I/O. SdFat's own cache may
   // live in PSRAM / at an unaligned address, while native SDMMC requires an
   // internal-RAM DMA buffer. Limiting each transfer to eight sectors keeps the
@@ -115,10 +148,10 @@ bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins) {
   bool lastFailureWasCardInit = false;
   for (int attempt = 0; attempt < 4; attempt++) {
     if (sdPwr >= 0 && BoardConfig::ACTIVE.sd.powerCycleOnMount) {
-      digitalWrite(sdPwr, HIGH);
+      digitalWrite(sdPwr, BoardConfig::ACTIVE.sd.powerActiveHigh ? LOW : HIGH);
       delay(80);
-      digitalWrite(sdPwr, LOW);  // run with the enable held LOW
-      delay(120);
+      digitalWrite(sdPwr, BoardConfig::ACTIVE.sd.powerActiveHigh ? HIGH : LOW);
+      delay(BoardConfig::isMolinkSe() ? 250 : 120);
     } else if (sdPwr >= 0) {
       digitalWrite(sdPwr, BoardConfig::ACTIVE.sd.powerActiveHigh ? HIGH : LOW);  // keep the rail on
     }
@@ -134,6 +167,41 @@ bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins) {
     lastFailureWasCardInit = false;
     if (e == ESP_OK) break;
   }
+#if FREEINK_DEVICE_MOLINK_SE
+  if (mountErr != ESP_OK && BoardConfig::isMolinkSe() && pins.busWidth > 1) {
+    if (Serial) Serial.printf("[%lu] [SD] Molink 4-bit failed (%s), retrying 1-bit 20MHz\n", millis(), esp_err_to_name(mountErr));
+    sdmmc_host_deinit();
+    if (sdPwr >= 0) {
+      digitalWrite(sdPwr, HIGH);
+      delay(80);
+      digitalWrite(sdPwr, LOW);
+      delay(250);
+    }
+    sdmmc_host_t host1 = SDMMC_HOST_DEFAULT();
+    host1.flags = SDMMC_HOST_FLAG_1BIT;
+    host1.max_freq_khz = SDMMC_FREQ_DEFAULT;
+    sdmmc_slot_config_t slot1 = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot1.width = 1;
+    slot1.clk = static_cast<gpio_num_t>(pins.clk);
+    slot1.cmd = static_cast<gpio_num_t>(pins.cmd);
+    slot1.d0 = static_cast<gpio_num_t>(pins.d0);
+    if (pins.d3 >= 0) pinMode(pins.d3, INPUT_PULLUP);
+    if (sdmmc_host_init() == ESP_OK && sdmmc_host_init_slot(host1.slot, &slot1) == ESP_OK) {
+      memset(card, 0, sizeof(sdmmc_card_t));
+      esp_err_t e1 = sdmmc_card_init(&host1, card);
+      if (e1 == ESP_OK || card->csd.capacity != 0) {
+        e1 = sdmmc_read_sectors(card, _dmaBuffer, 0, 1);
+      }
+      if (Serial) Serial.printf("[%lu] [SD] Molink 1-bit -> %s\n", millis(), esp_err_to_name(e1));
+      if (e1 == ESP_OK) {
+        mountErr = ESP_OK;
+        lastFailureWasCardInit = false;
+      } else {
+        mountErr = e1;
+      }
+    }
+  }
+#endif
   if (mountErr != ESP_OK) {
     _beginError = lastFailureWasCardInit ? BeginError::CardNotDetected : BeginError::CardCommunicationFailure;
     if (Serial) Serial.printf("[%lu] [SD] SDMMC mount failed after retries: %s\n", millis(), esp_err_to_name(mountErr));

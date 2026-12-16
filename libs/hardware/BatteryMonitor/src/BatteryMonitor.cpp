@@ -37,6 +37,8 @@ constexpr uint8_t BQ27220_VOLTAGE = 0x08;          // battery voltage, mV (u16 L
 constexpr uint8_t BQ27220_CURRENT = 0x0C;          // average current, signed mA (i16 LE)
 constexpr uint8_t BQ27220_STATE_OF_CHARGE = 0x2C;  // SoC, percent (u16 LE)
 constexpr uint8_t BQ25896_REG_STATUS = 0x0B;       // CHRG_STAT in bits [4:3]
+constexpr uint8_t BQ25890_REG_ADC_CTRL = 0x02;     // bit 7 = CONV_START
+constexpr uint8_t BQ25890_REG_BATV = 0x0E;         // bits [6:0] = (BATV - 2304) / 20 mV
 constexpr uint8_t SGM41562_REG_STATUS = 0x08;      // CHRG_STAT [4:3]; bit 1 = input present (stock)
 constexpr uint8_t SGM41562_REG_BATFET = 0x06;      // bit 5 = BATFET off (ship mode)
 // Awinic AW32001 (some retail Picco units, in place of the SGM41562 at 0x03).
@@ -141,6 +143,9 @@ const ActiveCharger& activeCharger() {
   const auto& g = BoardConfig::ACTIVE.batteryGauge;
   c.addr = g.chargerAddr;
   c.type = g.chargerType;
+  if (g.gaugeType == BoardConfig::GaugeType::Bq25890) {
+    c.type = BoardConfig::ChargerType::Bq25896;
+  }
   if (g.chargerAddr != 0 && g.chargerType == BoardConfig::ChargerType::Sgm41562) {
     uint8_t probe = 0;
     if (!readReg8(g.chargerAddr, SGM41562_REG_STATUS, probe) &&
@@ -504,6 +509,8 @@ bool gaugeActive() {
   return cw2015State.present;
 }
 
+bool readGaugeMillivolts(uint16_t& out);
+
 // SoC (0..100) from the active gauge, dispatched by type. false on I2C failure.
 bool readGaugeSoc(uint16_t& out) {
   const auto& g = BoardConfig::ACTIVE.batteryGauge;
@@ -518,6 +525,12 @@ bool readGaugeSoc(uint16_t& out) {
   if (g.gaugeType == BoardConfig::GaugeType::Cw2015) {
     uint16_t mv = 0;
     return cw2015Read(mv, out);
+  }
+  if (g.gaugeType == BoardConfig::GaugeType::Bq25890) {
+    uint16_t mv = 0;
+    if (!readGaugeMillivolts(mv)) return false;
+    out = BatteryMonitor::percentageFromMillivolts(mv);
+    return true;
   }
   if (g.gaugeType == BoardConfig::GaugeType::Cw2017) {
     static bool initialized = false;
@@ -561,6 +574,18 @@ bool readGaugeMillivolts(uint16_t& out) {
   if (g.gaugeType == BoardConfig::GaugeType::Cw2015) {
     uint16_t percent = 0;
     return cw2015Read(out, percent);
+  }
+  if (g.gaugeType == BoardConfig::GaugeType::Bq25890) {
+    uint8_t ctrl = 0;
+    if (readReg8(g.gaugeAddr, BQ25890_REG_ADC_CTRL, ctrl) && (ctrl & 0xC0) == 0) {
+      writeReg8(g.gaugeAddr, BQ25890_REG_ADC_CTRL, static_cast<uint8_t>(ctrl | 0x80));
+    }
+    uint8_t raw = 0;
+    if (!readReg8(g.gaugeAddr, BQ25890_REG_BATV, raw)) return false;
+    const uint8_t code = raw & 0x7F;
+    if (code == 0) return false;
+    out = static_cast<uint16_t>(2304 + static_cast<uint16_t>(code) * 20);
+    return true;
   }
   if (g.gaugeType == BoardConfig::GaugeType::Cw2017) {
     uint8_t hi = 0, lo = 0;
