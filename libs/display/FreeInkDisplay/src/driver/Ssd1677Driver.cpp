@@ -55,7 +55,7 @@ constexpr uint8_t CMD_DEEP_SLEEP = 0x10;
 
 // Stock page turns on X4 Pro / X4 Classic (turnRefresh). Other builds compile none of it.
 #ifndef FREEINK_SSD1677_STOCK_TURNS
-#define FREEINK_SSD1677_STOCK_TURNS (FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC)
+#define FREEINK_SSD1677_STOCK_TURNS (FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_MOLINK_SE)
 #endif
 
 constexpr uint8_t DRIVER_OUTPUT_SCAN = 0x02;  // SM=1 interlaced, TB=0 (base)
@@ -173,10 +173,10 @@ static const Ssd1677Config& ssd1677Ws397Config() {
 static const Ssd1677Config& ssd1677MolinkSeConfig() {
   static const Ssd1677Config cfg = [] {
     Ssd1677Config c = ssd1677DefaultConfig();
-    // Molink SE has 8 MB PSRAM and runs X4-class 0x17/0x41/0xA8/0x32/0x30 voltages.
-    // Enable one-pass 4-level text AA (lut_metalio_text: VCOM=0x30, VSH1=0x46) so
-    // anti-aliased edges render smoothly without 2-pass white-erase pitting.
-    c.textAaLut = lut_metalio_text;
+    // Molink SE has 8 MB PSRAM and runs X4-class 0x17/0x41/0xA8/0x32 voltages.
+    // Leave textAaLut null so begin() selects X4 Pro's 4-table balanced
+    // one-pass text AA (Normal/First/Periodic/Clean, 19 frames, +18/+4/0/-18)
+    // instead of the older 28-frame Metalio table (lut_metalio_text).
     return c;
   }();
   return cfg;
@@ -492,11 +492,11 @@ PanelGeometry Ssd1677Driver::geometry() const { return {_w, _h, _wb, _bufferSize
 void Ssd1677Driver::begin(EpdBus& bus) {
   const bool x4Pro = BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX4Pro;
   _textLut = _cfg.textAaLut;
-  if (!_textLut && (x4Pro || BoardConfig::isX4Classic())) _textLut = kX4ProTextSsd1677;
+  if (!_textLut && (x4Pro || BoardConfig::isX4Classic() || BoardConfig::isMolinkSe())) _textLut = kX4ProTextSsd1677;
   _textAa.allocate(_textLut != nullptr, _wb, _h);
   _textAa.setHoldGray(BoardConfig::isX4Classic());
 #if FREEINK_SSD1677_STOCK_TURNS
-  _stockTextPages = x4Pro && !_cfg.textAaLut;
+  _stockTextPages = (x4Pro || BoardConfig::isMolinkSe()) && !_cfg.textAaLut;
   _textAa.setPassHoldsGray(_stockTextPages);
   _textPolicy.reset();
 #endif
@@ -930,12 +930,16 @@ void Ssd1677Driver::restoreTextAaBaseline(EpdBus& bus, bool needOldPlane) {
 // be a turn (other boards, a loaded custom LUT, no known previous frame).
 const uint8_t* Ssd1677Driver::turnBaseline(const uint8_t* prev) const {
   if (_cfg.piccoWaveforms || _customLutActive) return nullptr;
-  if (BoardConfig::ACTIVE.board != BoardConfig::Board::XteinkX4Pro && !BoardConfig::isX4Classic()) return nullptr;
+  if (BoardConfig::ACTIVE.board != BoardConfig::Board::XteinkX4Pro && !BoardConfig::isX4Classic() &&
+      !BoardConfig::isMolinkSe())
+    return nullptr;
   return prev ? prev : _turnPrevValid ? _turnPrev : nullptr;
 }
 
 void Ssd1677Driver::rememberFrame(const uint8_t* fb) {
-  if (BoardConfig::ACTIVE.board != BoardConfig::Board::XteinkX4Pro && !BoardConfig::isX4Classic()) return;
+  if (BoardConfig::ACTIVE.board != BoardConfig::Board::XteinkX4Pro && !BoardConfig::isX4Classic() &&
+      !BoardConfig::isMolinkSe())
+    return;
   if (!_turnPrev) _turnPrev = static_cast<uint8_t*>(heap_caps_malloc(_bufferSize, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (!_turnPrev) _turnPrev = static_cast<uint8_t*>(malloc(_bufferSize));
   _turnPrevValid = _turnPrev != nullptr && fb != nullptr;

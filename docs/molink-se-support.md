@@ -11,7 +11,7 @@ This document describes the FreeInk SDK board support profile for the **MoLink S
 | Subsystem | Specification / Pinout |
 |---|---|
 | **SoC / Memory** | `ESP32-S3-N16R8`, 16 MB Quad Flash, 8 MB OPI PSRAM (`dio_opi`, `BOARD_HAS_PSRAM`) |
-| **Main E-Ink Panel** | `4.26"` `800×480`, `SSD1677` controller, B/W + 1-pass 4-level text AA (`lut_metalio_text`) |
+| **Main E-Ink Panel** | `4.26"` `800×480`, `SSD1677` controller, B/W + 4-table balanced 1-pass text AA (`TextPagePolicy`, `kTextSsd1677*`) |
 | **Main Display SPI** | `SCLK=GPIO11`, `MOSI=GPIO12`, `CS=GPIO10`, `DC=GPIO9`, `RST=GPIO8`, `BUSY=GPIO7` @ `20 MHz` |
 | **Secondary OLED** | `256×64` `SSD1362` (`OledController::Ssd1362`): `SCLK=GPIO14`, `MOSI=GPIO13`, `CS=GPIO17`, `DC=GPIO15`, `RST=GPIO16` |
 | **MicroSD Card** | 4-bit native SDMMC (`FREEINK_SD_SDMMC`): `CLK=GPIO41`, `CMD=GPIO40`, `D0=GPIO48`, `D1=GPIO47`, `D2=GPIO38`, `D3=GPIO39`, `TF_PWR=GPIO42` (**active-LOW**) |
@@ -22,7 +22,7 @@ This document describes the FreeInk SDK board support profile for the **MoLink S
 ## SDK & Driver Notes
 
 - **SD Card Power Rail (`GPIO42` active-LOW)**: MicroSD power is enabled when `GPIO42` is driven LOW. `SdmmcBlockDevice` resets `GPIO42`, briefly drains the switched rail (`GPIO42=HIGH` with SD lines LOW for 80 ms), then drives it LOW before mounting 4-bit SDMMC.
-- **Main Panel Text AA (`Ssd1677Driver`)**: `ssd1677MolinkSeConfig()` enables one-pass 4-level anti-aliasing (`lut_metalio_text`) for crisp small glyphs without two-pass white-erase pitting.
+- **Main Panel Text AA (`Ssd1677Driver`)**: `ssd1677MolinkSeConfig()` enables the 4-table balanced one-pass text AA pipeline (`Normal` / `First` / `Periodic` / `Clean` via `TextPagePolicy`, 19 frames, `+18 / +4 / 0 / -18` net drive) for faster turns, cleaner whites, and crisp anti-aliased edges without two-pass white-erase pitting.
 - **Secondary OLED (`OledConfig`)**: `BoardConfig::MOLINK_SE` configures `OledController::Ssd1362` (`256×64`), using `0xA4` for normal RAM display (`0xA6` disables pixel output on `SSD1362`).
 
 ## Required Build Flags
